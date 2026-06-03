@@ -61,6 +61,7 @@ Important files:
 - `src/App.css`: responsive calendar and modal styling.
 - `src/index.css`: global theme.
 - `capacitor.config.ts`: Capacitor app id/name/webDir.
+- `android/keystore.properties.example`: template for release signing secrets.
 - `android/`: generated Capacitor Android project.
 - `eslint.config.js`: ignores generated/build directories.
 
@@ -105,6 +106,25 @@ APK path:
 android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
+Release packaging is configured but requires user-provided secrets:
+
+```text
+android/keystore.properties
+```
+
+Required fields:
+
+```properties
+storeFile=absolute path to the .jks file
+storePassword=keystore password
+keyAlias=note-your-day, unless the user chose another alias
+keyPassword=key password
+```
+
+Before a release update, increment `versionCode` and update `versionName` in `android/app/build.gradle`. Use the same release keystore for every update.
+
+Release builds fail early if `android/keystore.properties` is missing or incomplete. Debug/frontend work is unaffected by missing release signing secrets.
+
 ## Local Android Environment
 
 Known working paths:
@@ -127,12 +147,19 @@ Project-local Gradle cache:
 .gradle-user
 ```
 
+Release signing template:
+
+```text
+android/keystore.properties.example
+```
+
 ## Last Verified State
 
 As of 2026-06-03:
 
 - `npm.cmd run lint` passed.
 - `npm.cmd run build` passed.
+- Gradle `:app:help` passed after adding release signing configuration.
 - Browser interaction verified: click date, modal opens, text saves, modal closes, calendar cell reflects saved record, no console errors.
 - Android debug APK was rebuilt after the modal-calendar change.
 - APK signature verification passed.
@@ -144,4 +171,3 @@ As of 2026-06-03:
 - No default textarea prompt.
 - Do not package Android after every small change; package when the user is satisfied or asks for it.
 - Keep `context.md` updated after changes worth preserving for future handoff.
-

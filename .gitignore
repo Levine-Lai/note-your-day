@@ -11,6 +11,13 @@ node_modules
 dist
 dist-ssr
 *.local
+.downloads
+.gradle-user
+
+# Android release signing secrets
+android/keystore.properties
+*.jks
+*.keystore
 
 # Editor directories and files
 .vscode/*

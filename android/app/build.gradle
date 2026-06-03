@@ -1,8 +1,28 @@
 apply plugin: 'com.android.application'
 
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file('keystore.properties')
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
+
+def releaseKeystoreReady = ['storeFile', 'storePassword', 'keyAlias', 'keyPassword'].every {
+    keystoreProperties[it] != null && keystoreProperties[it].toString().trim()
+}
+
 android {
     namespace = "com.noteyourday.app"
     compileSdk = rootProject.ext.compileSdkVersion
+    signingConfigs {
+        release {
+            if (releaseKeystoreReady) {
+                storeFile rootProject.file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+            }
+        }
+    }
     defaultConfig {
         applicationId "com.noteyourday.app"
         minSdkVersion rootProject.ext.minSdkVersion
@@ -18,6 +38,9 @@ android {
     }
     buildTypes {
         release {
+            if (releaseKeystoreReady) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
@@ -51,4 +74,16 @@ try {
     }
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
+
+afterEvaluate {
+    tasks.matching { it.name in ['assembleRelease', 'bundleRelease'] }.configureEach {
+        doFirst {
+            if (!releaseKeystoreReady) {
+                throw new GradleException(
+                    'Release signing is not configured. Copy android/keystore.properties.example to android/keystore.properties, fill storeFile/storePassword/keyAlias/keyPassword, then rerun the release build.'
+                )
+            }
+        }
+    }
 }

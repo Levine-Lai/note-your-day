@@ -62,13 +62,30 @@ https://downloads.gradle.org/distributions/gradle-8.14.3-bin.zip
 $env:GRADLE_USER_HOME = Join-Path (Get-Location).Path '.gradle-user'
 ```
 
-- For APK-only builds, prefer:
+- Do not package Android unless the user explicitly asks or confirms they are satisfied with the current change. Normal iteration should stop at browser verification plus `npm.cmd run lint` and `npm.cmd run build`.
+- For debug APK-only builds, prefer:
 
 ```powershell
 .\gradlew.bat :app:assembleDebug --no-daemon --console=plain
 ```
 
+- For release APK builds:
+  - Increment `versionCode` and update `versionName` in `android/app/build.gradle` before packaging.
+  - Use the same release keystore every time, otherwise Android will not treat the APK as an update.
+  - `android/keystore.properties` is intentionally gitignored. Use `android/keystore.properties.example` as the template.
+  - Required user-filled fields are `storeFile`, `storePassword`, `keyAlias`, and `keyPassword`.
+  - Do not commit `.jks`, `.keystore`, or `android/keystore.properties`.
+  - Use:
+
+```powershell
+npm.cmd run build
+npx.cmd cap sync android
+cd android
+.\gradlew.bat :app:assembleRelease --no-daemon --console=plain
+```
+
 - Full `assembleDebug` previously produced the APK but appeared to linger in extra Capacitor library tasks. `:app:assembleDebug` finished cleanly.
+- If Gradle fails with `Could not move temporary workspace ... groovy-dsl ... to immutable location`, it is usually a stale/corrupt local Gradle DSL cache. Stop Gradle processes, then remove `.gradle-user/caches/8.14.3` after verifying the resolved path is inside the workspace, and rerun the Gradle command.
 - If Gradle reports a missing SDK package, install only the requested package with `sdkmanager`. Build-tools `35.0.0` was required by the generated Android project even though `36.0.0` was also installed.
 - APK signing verification command:
 
@@ -76,8 +93,9 @@ $env:GRADLE_USER_HOME = Join-Path (Get-Location).Path '.gradle-user'
 & 'C:\Users\Administrator\AppData\Local\Android\Sdk\build-tools\35.0.0\apksigner.bat' verify --verbose .\android\app\build\outputs\apk\debug\app-debug.apk
 ```
 
+- Release APK output path is usually `android/app/build/outputs/apk/release/app-release.apk`.
+
 ## Data Compatibility
 
 - Current records use `date`, `text`, and `updatedAt`.
 - Older MVP records may contain a `mood` field. The current reader ignores it, so do not break existing local data by assuming every record exactly matches the latest type.
-
