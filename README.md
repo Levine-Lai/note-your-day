@@ -1,24 +1,24 @@
 # 记日
 
-一个本地优先的每日记录 MVP。打开后选择日期，写几句，选一个颜色，保存；月视图会用颜色和深浅显示每天的记录状态。
+一个本地优先的每日记录 MVP。主页面是月历；点击日期弹出小窗口写记录，保存后月视图会用色块和标记显示每天的记录状态。
 
 ## 运行
 
 ```bash
 npm install
-npm run dev
+npm.cmd run dev -- --host 0.0.0.0
 ```
 
 本地预览地址：
 
 ```text
-http://127.0.0.1:5173/
+http://localhost:5173/
 ```
 
 ## 构建
 
 ```bash
-npm run build
+npm.cmd run build
 ```
 
 ## 数据
@@ -29,4 +29,4 @@ npm run build
 note-your-day.entries.v1
 ```
 
-当前版本没有账号、云同步、密码锁。后续如果包成安卓 app，可以先用 Capacitor，把这个 PWA 装进 Android WebView；再逐步把存储换成更稳的 SQLite。
+当前版本没有账号、云同步、密码锁。安卓端通过 Capacitor 打包为 WebView 应用；后续如果需要更稳的数据能力，可以再逐步把存储换成 SQLite。

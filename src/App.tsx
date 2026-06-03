@@ -5,14 +5,12 @@ import {
   ChevronRight,
   Save,
   Trash2,
+  X,
 } from 'lucide-react'
 import './App.css'
 
-type MoodKey = 'calm' | 'bright' | 'soft' | 'low' | 'clear'
-
 type DayEntry = {
   date: string
-  mood: MoodKey
   text: string
   updatedAt: string
 }
@@ -25,20 +23,8 @@ type CalendarCell = {
 }
 
 const STORAGE_KEY = 'note-your-day.entries.v1'
-
-const moods: Array<{
-  key: MoodKey
-  label: string
-  color: string
-  text: string
-}> = [
-  { key: 'calm', label: '静', color: '#7eb6a7', text: '#103b34' },
-  { key: 'bright', label: '亮', color: '#efc75e', text: '#49360a' },
-  { key: 'soft', label: '柔', color: '#de929b', text: '#4b1f26' },
-  { key: 'clear', label: '清', color: '#8fa9d6', text: '#172d52' },
-  { key: 'low', label: '沉', color: '#9d99a8', text: '#272332' },
-]
-
+const entryColor = '#7eb6a7'
+const entryTextColor = '#103b34'
 const weekDays = ['一', '二', '三', '四', '五', '六', '日']
 
 function App() {
@@ -46,14 +32,9 @@ function App() {
   const [entries, setEntries] = useState<Record<string, DayEntry>>(() =>
     readEntries(),
   )
-  const [selectedKey, setSelectedKey] = useState(todayKey)
   const [cursorMonth, setCursorMonth] = useState(() => startOfMonth(new Date()))
-  const selectedEntry = entries[selectedKey]
-  const [draftText, setDraftText] = useState(selectedEntry?.text ?? '')
-  const [draftMood, setDraftMood] = useState<MoodKey>(
-    selectedEntry?.mood ?? 'calm',
-  )
-  const [saveState, setSaveState] = useState('')
+  const [editingKey, setEditingKey] = useState<string | null>(null)
+  const [draftText, setDraftText] = useState('')
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(entries))
@@ -64,38 +45,24 @@ function App() {
     [cursorMonth],
   )
 
-  const monthEntries = useMemo(() => {
-    const monthKey = formatMonthKey(cursorMonth)
-    return Object.values(entries).filter((entry) =>
-      entry.date.startsWith(monthKey),
-    )
-  }, [cursorMonth, entries])
-
-  const streak = useMemo(() => getCurrentStreak(entries, todayKey), [
-    entries,
-    todayKey,
-  ])
-
-  const selectedDate = parseDateKey(selectedKey)
-  const selectedMood = moods.find((mood) => mood.key === draftMood) ?? moods[0]
+  const editingEntry = editingKey ? entries[editingKey] : undefined
+  const editingDate = editingKey ? parseDateKey(editingKey) : null
   const canSave = draftText.trim().length > 0
-  const isDirty =
-    draftText !== (selectedEntry?.text ?? '') ||
-    draftMood !== (selectedEntry?.mood ?? 'calm')
+  const isDirty = draftText !== (editingEntry?.text ?? '')
 
-  function selectDate(cell: CalendarCell) {
-    setSelectedKey(cell.key)
-    loadDraft(cell.key)
+  function openEditor(cell: CalendarCell) {
+    const entry = entries[cell.key]
+    setEditingKey(cell.key)
+    setDraftText(entry?.text ?? '')
+
     if (!cell.inMonth) {
       setCursorMonth(startOfMonth(cell.date))
     }
   }
 
-  function loadDraft(key: string) {
-    const entry = entries[key]
-    setDraftText(entry?.text ?? '')
-    setDraftMood(entry?.mood ?? 'calm')
-    setSaveState('')
+  function closeEditor() {
+    setEditingKey(null)
+    setDraftText('')
   }
 
   function shiftMonth(step: number) {
@@ -103,14 +70,14 @@ function App() {
   }
 
   function goToday() {
-    const today = new Date()
-    const key = getDateKey(today)
-    setSelectedKey(key)
-    loadDraft(key)
-    setCursorMonth(startOfMonth(today))
+    setCursorMonth(startOfMonth(new Date()))
   }
 
   function saveEntry() {
+    if (!editingKey) {
+      return
+    }
+
     const text = draftText.trim()
     if (!text) {
       return
@@ -118,34 +85,32 @@ function App() {
 
     setEntries((current) => ({
       ...current,
-      [selectedKey]: {
-        date: selectedKey,
-        mood: draftMood,
+      [editingKey]: {
+        date: editingKey,
         text,
         updatedAt: new Date().toISOString(),
       },
     }))
-    setSaveState('已保存')
+    closeEditor()
   }
 
   function deleteEntry() {
+    if (!editingKey) {
+      return
+    }
+
     setEntries((current) => {
       const next = { ...current }
-      delete next[selectedKey]
+      delete next[editingKey]
       return next
     })
-    setDraftText('')
-    setDraftMood('calm')
-    setSaveState('已清空')
+    closeEditor()
   }
 
   return (
     <main className="app-shell">
       <section className="top-bar" aria-label="当前月份">
-        <div>
-          <p className="eyebrow">{formatMonthTitle(cursorMonth)}</p>
-          <h1>{formatDateTitle(selectedDate)}</h1>
-        </div>
+        <h1>{formatMonthTitle(cursorMonth)}</h1>
         <div className="top-actions">
           <button
             className="icon-button"
@@ -177,12 +142,7 @@ function App() {
         </div>
       </section>
 
-      <section className="visual-panel" aria-label="记录总览">
-        <div className="month-summary" aria-label="本月记录概览">
-          <span>本月 {monthEntries.length} 天</span>
-          <span>连续 {streak} 天</span>
-        </div>
-
+      <section className="visual-panel" aria-label="日历">
         <div className="week-row" aria-hidden="true">
           {weekDays.map((day) => (
             <span key={day}>{day}</span>
@@ -192,12 +152,9 @@ function App() {
         <div className="day-grid">
           {monthCells.map((cell) => {
             const entry = entries[cell.key]
-            const mood = entry
-              ? moods.find((item) => item.key === entry.mood) ?? moods[0]
-              : null
             const isToday = cell.key === todayKey
-            const isSelected = cell.key === selectedKey
-            const cellStyle = getCellStyle(entry, mood)
+            const isEditing = cell.key === editingKey
+            const cellStyle = getCellStyle(entry)
 
             return (
               <button
@@ -206,7 +163,7 @@ function App() {
                   cell.inMonth ? '' : 'is-outside',
                   entry ? 'has-entry' : '',
                   isToday ? 'is-today' : '',
-                  isSelected ? 'is-selected' : '',
+                  isEditing ? 'is-selected' : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}
@@ -216,7 +173,7 @@ function App() {
                 aria-label={`${formatAccessibleDate(cell.date)}${
                   entry ? `，${entry.text.slice(0, 24)}` : ''
                 }`}
-                onClick={() => selectDate(cell)}
+                onClick={() => openEditor(cell)}
               >
                 <span>{cell.day}</span>
                 {entry ? <i aria-hidden="true" /> : null}
@@ -226,80 +183,60 @@ function App() {
         </div>
       </section>
 
-      <section className="editor-panel" aria-label="记录编辑">
-        <div className="editor-head">
-          <div>
-            <p className="eyebrow">{selectedKey === todayKey ? '今天' : '记录'}</p>
-            <h2>{formatEditorTitle(selectedDate)}</h2>
-          </div>
-          <div
-            className="mood-chip"
-            style={
-              {
-                '--chip-bg': selectedMood.color,
-                '--chip-text': selectedMood.text,
-              } as CSSProperties
-            }
+      {editingKey && editingDate ? (
+        <div className="modal-backdrop" role="presentation" onClick={closeEditor}>
+          <section
+            className="entry-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label={formatDateTitle(editingDate)}
+            onClick={(event) => event.stopPropagation()}
           >
-            {selectedMood.label}
-          </div>
+            <div className="dialog-head">
+              <h2>{formatDateTitle(editingDate)}</h2>
+              <button
+                className="icon-button"
+                type="button"
+                aria-label="关闭"
+                title="关闭"
+                onClick={closeEditor}
+              >
+                <X size={18} strokeWidth={2.2} />
+              </button>
+            </div>
+
+            <textarea
+              aria-label="记录内容"
+              value={draftText}
+              autoFocus
+              onChange={(event) => setDraftText(event.target.value)}
+            />
+
+            <div className="dialog-actions">
+              <button
+                className="icon-button danger"
+                type="button"
+                aria-label="清空这天"
+                title="清空"
+                disabled={!editingEntry}
+                onClick={deleteEntry}
+              >
+                <Trash2 size={18} strokeWidth={2.1} />
+              </button>
+
+              <button
+                className="save-button"
+                type="button"
+                disabled={!canSave || !isDirty}
+                onClick={saveEntry}
+              >
+                <Save size={18} strokeWidth={2.1} />
+                保存
+              </button>
+            </div>
+          </section>
         </div>
-
-        <textarea
-          aria-label="记录内容"
-          value={draftText}
-          placeholder="写几句，也可以写很长。"
-          onChange={(event) => setDraftText(event.target.value)}
-        />
-
-        <div className="mood-row" aria-label="心情颜色">
-          {moods.map((mood) => (
-            <button
-              className={mood.key === draftMood ? 'mood-dot is-active' : 'mood-dot'}
-              type="button"
-              key={mood.key}
-              aria-label={mood.label}
-              title={mood.label}
-              style={
-                {
-                  '--dot-bg': mood.color,
-                  '--dot-text': mood.text,
-                } as CSSProperties
-              }
-              onClick={() => setDraftMood(mood.key)}
-            >
-              {mood.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="editor-actions">
-          <button
-            className="icon-button danger"
-            type="button"
-            aria-label="清空这天"
-            title="清空"
-            disabled={!selectedEntry}
-            onClick={deleteEntry}
-          >
-            <Trash2 size={18} strokeWidth={2.1} />
-          </button>
-
-          <span className="save-state" aria-live="polite">
-            {isDirty ? '未保存' : saveState}
-          </span>
-
-          <button
-            className="save-button"
-            type="button"
-            disabled={!canSave || !isDirty}
-            onClick={saveEntry}
-          >
-            <Save size={18} strokeWidth={2.1} />
-            保存
-          </button>
-        </div>
-      </section>
+      ) : null}
     </main>
   )
 }
@@ -310,7 +247,22 @@ function readEntries(): Record<string, DayEntry> {
     if (!stored) {
       return {}
     }
-    return JSON.parse(stored) as Record<string, DayEntry>
+
+    const parsed = JSON.parse(stored) as Record<string, Partial<DayEntry>>
+
+    return Object.fromEntries(
+      Object.entries(parsed)
+        .filter(([, entry]) => typeof entry.text === 'string')
+        .map(([key, entry]) => [
+          key,
+          {
+            date: typeof entry.date === 'string' ? entry.date : key,
+            text: entry.text ?? '',
+            updatedAt:
+              typeof entry.updatedAt === 'string' ? entry.updatedAt : '',
+          },
+        ]),
+    )
   } catch {
     return {}
   }
@@ -332,35 +284,20 @@ function buildCalendarCells(month: Date): CalendarCell[] {
   })
 }
 
-function getCellStyle(
-  entry: DayEntry | undefined,
-  mood: (typeof moods)[number] | null,
-): CSSProperties {
-  if (!entry || !mood) {
+function getCellStyle(entry: DayEntry | undefined): CSSProperties {
+  if (!entry) {
     return {}
   }
 
-  const strength = Math.min(entry.text.length / 120, 1)
-  const alpha = 0.38 + strength * 0.44
-  const rgb = hexToRgb(mood.color)
+  const strength = Math.min(entry.text.length / 160, 1)
+  const alpha = 0.32 + strength * 0.46
+  const rgb = hexToRgb(entryColor)
 
   return {
     backgroundColor: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})`,
     borderColor: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.72)`,
-    color: mood.text,
+    color: entryTextColor,
   }
-}
-
-function getCurrentStreak(entries: Record<string, DayEntry>, todayKey: string) {
-  let streak = 0
-  let date = parseDateKey(todayKey)
-
-  while (entries[getDateKey(date)]) {
-    streak += 1
-    date = addDays(date, -1)
-  }
-
-  return streak
 }
 
 function hexToRgb(hex: string) {
@@ -397,10 +334,6 @@ function parseDateKey(key: string) {
   return new Date(year, month - 1, day)
 }
 
-function formatMonthKey(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
-}
-
 function formatMonthTitle(date: Date) {
   return `${date.getFullYear()} 年 ${date.getMonth() + 1} 月`
 }
@@ -408,10 +341,6 @@ function formatMonthTitle(date: Date) {
 function formatDateTitle(date: Date) {
   const day = ['日', '一', '二', '三', '四', '五', '六'][date.getDay()]
   return `${date.getMonth() + 1}月${date.getDate()}日 周${day}`
-}
-
-function formatEditorTitle(date: Date) {
-  return `${date.getMonth() + 1}.${date.getDate()}`
 }
 
 function formatAccessibleDate(date: Date) {
